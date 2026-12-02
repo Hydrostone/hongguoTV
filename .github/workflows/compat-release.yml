@@ -15,9 +15,13 @@ on:
         type: boolean
         default: false
       run_probe:
-        description: '仅运行播放接口探针（issue #38），不发布'
+        description: '仅运行播放接口探针，不发布'
         type: boolean
         default: false
+      probe_args:
+        description: '探针参数，例如 --ladder <episodeId> 或 --issue38'
+        type: string
+        default: '--issue38'
 
 permissions:
   contents: write
@@ -100,7 +104,9 @@ jobs:
       - name: Probe playback API (issue #38)
         if: inputs.run_probe
         working-directory: src/kotlin-tv
-        run: ./gradlew :core:run --args="--issue38" --console=plain
+        env:
+          PROBE_ARGS: ${{ inputs.probe_args }}
+        run: ./gradlew :core:run --args="$PROBE_ARGS" --console=plain
 
       - name: Build, inject compat layer, sign and publish
         if: ${{ !inputs.run_probe }}
