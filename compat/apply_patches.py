@@ -23,7 +23,11 @@ METHOD_RE = re.compile(r"(?ms)^\.method [^\n]*\n.*?^\.end method[ \t]*$")
 
 
 def smali_files(root: Path):
-    return sorted((root / "smali").rglob("*.smali"))
+    files = []
+    for directory in sorted(root.iterdir()):
+        if directory.is_dir() and (directory.name == "smali" or directory.name.startswith("smali_classes")):
+            files.extend(directory.rglob("*.smali"))
+    return sorted(files)
 
 
 def dotted_class(text: str) -> str:
