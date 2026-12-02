@@ -31,7 +31,12 @@ if [ -z "$upstream_tag" ]; then
   exit 1
 fi
 echo "latest upstream tag: $upstream_tag"
-git merge --no-edit "$upstream_tag"
+if git merge --no-edit "$upstream_tag"; then
+  echo "Merged $upstream_tag cleanly."
+else
+  git merge --abort 2>/dev/null || true
+  echo "::warning::Upstream $upstream_tag conflicts with vida; building current vida HEAD. Merge upstream into vida manually to advance."
+fi
 
 version="$(sed -n 's/.*versionName = .*?: "\([^"]*\)".*/\1/p' kotlin-tv/app/build.gradle.kts | head -n1)"
 code="$(sed -n 's/.*versionCode = .*?: \([0-9]*\).*/\1/p' kotlin-tv/app/build.gradle.kts | head -n1)"
