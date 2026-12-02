@@ -67,6 +67,16 @@ def find_signer_file(files):
     return candidates[0]
 
 
+def find_register_file(files):
+    for path in files:
+        text = path.read_text("utf-8")
+        if (re.search(r"^\.method public static a\(\[BLjava/util/LinkedHashMap;\)Ljava/util/LinkedHashMap;", text, re.M)
+                and re.search(r"^\.method public static b\(Ljava/lang/String;Ljava/util/List;\)L[^;]+;", text, re.M)
+                and re.search(r"^\.method public static c\(Ljava/util/LinkedHashMap;\)\[B", text, re.M)):
+            return path, text
+    raise SystemExit("未找到设备注册类（static a/b/c 签名）")
+
+
 def patch_main_activity(files):
     call = "    invoke-static/range {p0 .. p0}, " + COMPAT_CALL
     for path in files:
@@ -202,14 +212,17 @@ def patch_detail(files):
     return patched_paths[0], counted[0]
 
 
-def copy_helper(helper_src: Path, helper_out: Path, device_class: str, signer_class: str):
+def copy_helper(helper_src: Path, helper_out: Path, device_class: str, signer_class: str, register_class: str):
     shutil.rmtree(helper_out, ignore_errors=True)
     shutil.copytree(helper_src, helper_out)
-    detail = helper_out / "com" / "hongguotv" / "helper" / "OfficialDetail.java"
-    text = detail.read_text("utf-8")
-    text = text.replace('"P0.y1"', '"%s"' % device_class)
-    text = text.replace('"P0.g0"', '"%s"' % signer_class)
-    detail.write_text(text, "utf-8")
+    replacements = (("P0.y1", device_class), ("P0.g0", signer_class), ("P0.G", register_class))
+    for java in helper_out.rglob("*.java"):
+        text = java.read_text("utf-8")
+        original = text
+        for old, new in replacements:
+            text = text.replace('"%s"' % old, '"%s"' % new)
+        if text != original:
+            java.write_text(text, "utf-8")
 
 
 def main():
@@ -226,15 +239,17 @@ def main():
 
     device_path, device_text = find_device_file(files)
     signer_path, _ = find_signer_file(files)
+    register_path, register_text = find_register_file(files)
     device_class = dotted_class(device_text)
     signer_class = dotted_class(signer_path.read_text("utf-8"))
+    register_class = dotted_class(register_text)
 
     main_path, main_count = patch_main_activity(files)
     identity_count = patch_identity(device_path, device_text)
     detail_path, detail_count = patch_detail(files)
 
     if args.helper_out:
-        copy_helper(Path(args.helper_src), Path(args.helper_out), device_class, signer_class)
+        copy_helper(Path(args.helper_src), Path(args.helper_out), device_class, signer_class, register_class)
 
     print(json.dumps({
         "main_activity": str(main_path),
@@ -242,6 +257,7 @@ def main():
         "detail": str(detail_path),
         "device_class": device_class,
         "signer_class": signer_class,
+        "register_class": register_class,
         "patches": {"main": main_count, "identity": identity_count, "detail": detail_count},
     }, ensure_ascii=False, indent=2))
 

@@ -23,7 +23,7 @@ cd "$src"
 git config user.name "hongguo-compat-bot"
 git config user.email "compat-bot@users.noreply.github.com"
 git remote add upstream https://github.com/N3urda/hongguoTV.git 2>/dev/null || true
-git fetch upstream --tags --force
+git fetch upstream main --tags --force
 
 upstream_tag="$(git tag -l 'kotlin-v*' --sort=-v:refname | head -n1)"
 if [ -z "$upstream_tag" ]; then
@@ -155,7 +155,7 @@ with open(out, "w", encoding="utf-8") as stream:
     stream.write("\n")
 PY
 
-if ! gh api "repos/N3urda/hongguoTV/releases/tags/$upstream_tag" --jq .body > "$work/notes.md" 2>/dev/null; then
+if ! gh api "repos/N3urda/hongguoTV/releases/tags/kotlin-v$version" --jq .body > "$work/notes.md" 2>/dev/null; then
   : > "$work/notes.md"
 fi
 {
