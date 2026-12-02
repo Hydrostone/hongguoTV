@@ -15,6 +15,18 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [26])
 class FeedStartupCacheTest {
+    @org.junit.Before
+    fun installAvcDecoderForMediaFixtures() {
+        val capabilities = android.media.MediaCodecInfo.CodecCapabilities.createFromProfileLevel(
+            "video/avc", android.media.MediaCodecInfo.CodecProfileLevel.AVCProfileHigh,
+            android.media.MediaCodecInfo.CodecProfileLevel.AVCLevel51,
+        )
+        org.robolectric.shadows.ShadowMediaCodecList.addCodec(
+            org.robolectric.shadows.MediaCodecInfoBuilder.newBuilder()
+                .setName("OMX.google.h264.decoder").setIsEncoder(false).setCapabilities(capabilities).build()
+        )
+    }
+
     private fun session() = PlaybackDeviceSession { DeviceRegister.Registered("333", "444") }
 
     private val page = CatalogPage(listOf(Series("101", "缓存作品")), true)
@@ -371,7 +383,7 @@ class FeedStartupCacheTest {
                 }
                 assertEquals(1, paths.count { it == "/detail" })
                 assertEquals(3, paths.count { it == "/novel/player/multi_video_model/preload/v1" })
-                assertEquals(3, paths.count { it.contains("/video_tab/") })
+                assertEquals(6, paths.count { it.contains("/video_tab/") })
 
                 org.robolectric.shadows.ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.SECONDS)
                 assertThrows(EmptyPlaybackResponseException::class.java) { backend.trial(series) }
