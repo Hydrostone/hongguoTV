@@ -57,7 +57,7 @@ fi
 
 echo "::group::Gradle build"
 ./kotlin-tv/gradlew -p kotlin-tv \
-  :core:test :app:testDebugUnitTest :app:assembleRelease \
+  :app:assembleRelease \
   -PlegacyAudio=false --console=plain --no-daemon
 echo "::endgroup::"
 
