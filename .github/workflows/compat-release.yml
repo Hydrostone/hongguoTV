@@ -1,0 +1,98 @@
+name: Compat release (VIDA)
+
+on:
+  schedule:
+    # 每 6 小时检查一次上游 release；GitHub 可能会延迟触发。
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: '即使同版本 release 已存在也重新发布（用于首次部署/验证）'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: hongguo-compat-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout workflow scripts
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Checkout VIDA source
+        uses: actions/checkout@v4
+        with:
+          ref: vida
+          path: src
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('src/kotlin-tv/**/*.gradle*', 'src/kotlin-tv/gradle/wrapper/gradle-wrapper.properties') }}
+
+      - name: Prepare signing keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.HONGGUOTV_COMPAT_KEYSTORE_B64 }}
+          STORE_PASS: ${{ secrets.HONGGUOTV_COMPAT_STORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.HONGGUOTV_COMPAT_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.HONGGUOTV_COMPAT_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          for name in KEYSTORE_B64 STORE_PASS KEY_PASS KEY_ALIAS; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing required secret: $name"
+              exit 1
+            fi
+          done
+          umask 077
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.p12"
+          keytool -importkeystore -noprompt \
+            -srckeystore "$RUNNER_TEMP/release.p12" -srcstoretype PKCS12 \
+            -srcstorepass "$STORE_PASS" -srcalias "$KEY_ALIAS" \
+            -destkeystore "$RUNNER_TEMP/release.jks" -deststoretype JKS \
+            -deststorepass "$STORE_PASS" -destalias "$KEY_ALIAS" -destkeypass "$KEY_PASS"
+          {
+            echo "HONGGUOTV_KEYSTORE=$RUNNER_TEMP/release.jks"
+            echo "HONGGUOTV_STORE_PASSWORD=$STORE_PASS"
+            echo "HONGGUOTV_KEY_ALIAS=$KEY_ALIAS"
+            echo "HONGGUOTV_KEY_PASSWORD=$KEY_PASS"
+          } >> "$GITHUB_ENV"
+
+      - name: Download apktool
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 -o "$RUNNER_TEMP/apktool.jar" \
+            https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar
+          echo "APKTOOL_JAR=$RUNNER_TEMP/apktool.jar" >> "$GITHUB_ENV"
+
+      - name: Build, inject compat layer, sign and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCE_RELEASE: ${{ inputs.force }}
+        run: bash compat/release.sh
+
+      - name: Remove signing material
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.p12" "$RUNNER_TEMP/release.jks"
