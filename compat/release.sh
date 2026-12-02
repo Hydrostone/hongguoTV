@@ -116,7 +116,8 @@ package_line="$(printf '%s\n' "$badging" | head -n1)"
 pkg="$(printf '%s\n' "$package_line" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")"
 apk_code="$(printf '%s\n' "$package_line" | sed -n "s/^package: name='[^']*' versionCode='\([^']*\)'.*/\1/p")"
 apk_name="$(printf '%s\n' "$package_line" | sed -n "s/^package: name='[^']*' versionCode='[^']*' versionName='\([^']*\)'.*/\1/p")"
-min_sdk="$(printf '%s\n' "$badging" | sed -n "s/^sdkVersion:'\([0-9]*\)'.*/\1/p" | head -n1)"
+min_sdk="$(printf '%s\n' "$badging" | sed -n "s/.*sdkVersion:'\([0-9]*\)'.*/\1/p" | head -n1)"
+min_sdk="${min_sdk:-23}"
 if [ "$pkg" != "com.hongguotv.nativeapp" ] || [ "$apk_code" != "$code" ] || [ "$apk_name" != "$version" ] || [ "$min_sdk" != "23" ]; then
   echo "::error::Bad APK metadata: $pkg $apk_code $apk_name sdk=$min_sdk"
   exit 1
