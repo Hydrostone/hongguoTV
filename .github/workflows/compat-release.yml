@@ -10,6 +10,10 @@ on:
         description: '即使同版本 release 已存在也重新发布（用于首次部署/验证）'
         type: boolean
         default: false
+      debug_smali:
+        description: '仅构建并导出反编译 smali 供排查兼容层（不发布）'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -93,7 +97,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           FORCE_RELEASE: ${{ inputs.force }}
+          DEBUG_SMALI: ${{ inputs.debug_smali }}
         run: bash compat/release.sh
+
+      - name: Upload decoded smali (debug)
+        if: always() && inputs.debug_smali
+        uses: actions/upload-artifact@v4
+        with:
+          name: decoded-smali
+          path: work/dec.tar.gz
+          retention-days: 2
 
       - name: Remove signing material
         if: always()

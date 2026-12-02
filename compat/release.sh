@@ -71,6 +71,11 @@ rm -rf "$work"
 mkdir -p "$work"
 echo "::group::Inject compat layer"
 java -jar "$APKTOOL_JAR" d -f -r "$base" -o "$work/dec"
+if [ "${DEBUG_SMALI:-false}" = "true" ]; then
+  tar -czf "$work/dec.tar.gz" -C "$work" dec
+  echo "debug smali exported to $work/dec.tar.gz"
+  exit 0
+fi
 python3 "$root/compat/apply_patches.py" "$work/dec" --helper-out "$work/helper-src"
 java -jar "$APKTOOL_JAR" b "$work/dec" -o "$work/patched.apk" --no-res
 
