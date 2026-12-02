@@ -24,7 +24,6 @@ public final class OfficialCompat {
     private static final String OFFICIAL_PKG = "com.phoenix.read";
     private static final int BASE_VERSION_CODE = 74532;
     private static final String BASE_VERSION_NAME = "7.4.5.32";
-    private static final String CANARY_SERIES = "7678620970638134334";
     private static final long INTERVAL = 24L * 60L * 60L * 1000L;
 
     private OfficialCompat() {
@@ -72,9 +71,6 @@ public final class OfficialCompat {
                 && (versionCode != BASE_VERSION_CODE || !BASE_VERSION_NAME.equals(versionName));
         boolean certChanged = cert.length() > 0 && !cert.equals(BASELINE_CERT);
 
-        int[] probe = OfficialDetail.probe(CANARY_SERIES);
-        boolean interfaceOk = probe[0] == 200 && probe[1] > 0 && probe[2] == 1;
-
         report.put("official_installed", versionCode > 0);
         report.put("version_code", versionCode);
         report.put("version_name", versionName);
@@ -83,14 +79,9 @@ public final class OfficialCompat {
         report.put("upgraded", upgraded);
         report.put("cert_sha256", cert);
         report.put("cert_changed", certChanged);
-        report.put("probe_http", probe[0]);
-        report.put("probe_length", probe[1]);
-        report.put("probe_has_video_data", probe[2] == 1);
-        report.put("interface_ok", interfaceOk);
         Log.i(TAG, "official version=" + versionName + "(" + versionCode + ")"
                 + " upgraded=" + upgraded
-                + " certChanged=" + certChanged
-                + " probe=" + probe[0] + "/" + probe[1] + "/" + probe[2]);
+                + " certChanged=" + certChanged);
 
         File file = new File(ctx.getFilesDir(), "official_compat.json");
         FileOutputStream out = new FileOutputStream(file);
@@ -100,13 +91,11 @@ public final class OfficialCompat {
             out.close();
         }
 
-        if (upgraded || certChanged || !interfaceOk) {
+        if (upgraded || certChanged) {
             String key = "warned_" + versionCode;
             if (!prefs.getBoolean(key, false)) {
                 prefs.edit().putBoolean(key, true).apply();
-                toast(ctx, upgraded
-                        ? "官方红果已升级，兼容层需要校对（详情页仍可正常使用）"
-                        : "官方接口校验失败，兼容层可能需更新");
+                toast(ctx, "官方红果已升级，兼容层需要校对（详情页仍可正常使用）");
             }
         }
     }
