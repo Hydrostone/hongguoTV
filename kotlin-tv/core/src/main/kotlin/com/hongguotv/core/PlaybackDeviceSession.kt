@@ -182,13 +182,17 @@ class PlaybackDeviceSession(
                     "device_id" to device.deviceId,
                     "iid" to device.installId,
                     "cdid" to cdid,
-                ),
+                ) +
+                if (device.deviceToken.isNotBlank())
+                    mapOf("device_token" to device.deviceToken)
+                else emptyMap(),
             device.cookies
                 .filterKeys {
                     it in setOf("install_id", "ttreq", "store-region", "store-region-src")
                 }
                 .entries
-                .joinToString("; ") { (name, value) -> "$name=$value" },
+                .joinToString("; ") { (name, value) -> "$name=$value" } +
+                if (device.deviceToken.isNotBlank()) "; device_token=${device.deviceToken}" else "",
         )
 }
 

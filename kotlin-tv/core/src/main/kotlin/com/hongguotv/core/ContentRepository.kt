@@ -288,9 +288,9 @@ constructor(
         body: ByteArray? = null,
     ): Request.Builder {
         val profile = identity.values + mapOf(
-            "version_code" to "73932", "manifest_version_code" to "73932",
-            "update_version_code" to "73932", "pv_player" to "73932",
-            "version_name" to "7.3.9.32",
+            "version_code" to "74532", "manifest_version_code" to "74532",
+            "update_version_code" to "74532", "pv_player" to "74532",
+            "version_name" to "7.4.5.32",
         )
         val signed = identity.signer(clock, profile)
             .signPlayback(base, profile + extra, body, now = clock())
@@ -305,15 +305,16 @@ constructor(
         val now = clock()
         val allowed = setOf("ac", "channel", "aid", "app_name", "version_code", "version_name",
             "device_platform", "os", "ssmix", "device_type", "device_brand", "language", "os_api",
-            "os_version", "manifest_version_code", "resolution", "dpi", "update_version_code", "device_id", "iid")
+            "os_version", "manifest_version_code", "resolution", "dpi", "update_version_code", "device_id", "iid",
+            "device_token", "cdid")
         val profile = identity.values.filterKeys { it in allowed } + mapOf(
-            "version_code" to "73532", "version_name" to "7.3.5.32", "manifest_version_code" to "73532",
-            "update_version_code" to "73532", "_rticket" to now.toString())
+            "version_code" to "74532", "version_name" to "7.4.5.32", "manifest_version_code" to "74532",
+            "update_version_code" to "74532", "_rticket" to now.toString())
         val query = Signer.encode(profile.toSortedMap())
         val payload = """{"biz_param":{"need_all_video_definition":true,"video_platform":3},"content_type":1,"video_id":"$id"}""".toByteArray()
         val request = Request.Builder()
             .url("https://${PlaybackRoutePreference.host() ?: PlayRetryPlan.host(0)}/novel/player/video_model/v1/?$query")
-            .header("User-Agent", VendorConstants.VIDEO_UA.replace("/71332", "/73532"))
+            .header("User-Agent", VendorConstants.VIDEO_UA.replace("/71332", "/74532"))
             .header("Accept", "application/json").header("Sdk-Version", "2").header("X-XS-From-Web", "0")
             .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
         PlayerSignature().headers(query, payload, identity.values.getValue("device_id"), now)
