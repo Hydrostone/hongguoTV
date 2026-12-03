@@ -39,9 +39,12 @@ internal object MobilePlayback {
         if (currentApp) linkedMapOf("aid" to "8662", "app_name" to "novelread",
             "version_code" to "74532", "version_name" to "7.4.5.32", "update_version_code" to "74532",
             "manifest_version_code" to "74532", "os" to "android", "ssmix" to "a",
-            "channel" to "update_64", "device_platform" to "android", "device_type" to "25053RT47C",
-            "device_brand" to "Redmi", "os_version" to "16", "os_api" to "36",
-            "ac" to "wifi", "language" to "zh", "host_abi" to "arm64-v8a",
+            "channel" to (device["channel"] ?: "update_64"), "device_platform" to "android",
+            "device_type" to (device["device_type"] ?: "MER-A0"),
+            "device_brand" to (device["device_brand"] ?: "QIDI"),
+            "os_version" to (device["os_version"] ?: "11"), "os_api" to (device["os_api"] ?: "30"),
+            "ac" to "wifi", "language" to "zh", "host_abi" to (device["host_abi"] ?: "armeabi-v7a"),
+            "resolution" to (device["resolution"] ?: "648*648"), "dpi" to (device["dpi"] ?: "213"),
             "iid" to device.getValue("iid"), "cdid" to device.getValue("cdid"),
             "device_id" to device.getValue("device_id")) else
         linkedMapOf("aid" to "8662", "app_name" to "novelread",
@@ -59,7 +62,7 @@ internal object MobilePlayback {
         require(id.matches(Regex("[0-9]{1,30}")))
         RequestScope.ensureActive()
         val values = query(device, signing.currentAppProtocol) + linkedMapOf(
-            "video_id" to id, "video_id_type" to "0", "device_level" to "1",
+            "video_id" to id, "video_id_type" to "0", "device_level" to (device["device_level"] ?: "1"),
             "need_all_video_definition" to "1", "need_mp4_align" to "0", "use_os_player" to "0",
             "video_platform" to "1024", "source" to "0", "from_video_id" to "", "_rticket" to now.toString(),
         )
@@ -68,7 +71,7 @@ internal object MobilePlayback {
         val signed = signing.sign(url.toString(), ByteArray(0), device)
         RequestScope.ensureActive()
         return Request.Builder().url(signed.url).get()
-            .header("User-Agent", "com.phoenix.read/73932 (Linux; U; Android 16; zh_CN; 25053RT47C; Build/BP2A.250605.031.A3; Cronet/TTNetVersion:04657795 2026-01-23 QuicVersion:c67e9834 2025-09-08)")
+            .header("User-Agent", System.getenv("HONGGUOTV_UA") ?: "com.phoenix.read/74532 (Linux; U; Android 11; zh_CN; MER-A0; Build/MERC2409122CN000MP0)")
             .header("Accept", "application/json; charset=utf-8")
             .header("Accept-Language", "zh-CN,zh;q=0.9")
             .apply {
