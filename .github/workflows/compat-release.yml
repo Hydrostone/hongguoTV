@@ -116,6 +116,19 @@ jobs:
           PROBE_ARGS: ${{ inputs.probe_args }}
         run: ./gradlew :core:run --args="$PROBE_ARGS" --console=plain
 
+      - name: Package probe distribution
+        if: inputs.run_probe
+        working-directory: src/kotlin-tv
+        run: ./gradlew :core:installDist --console=plain
+
+      - name: Upload probe distribution
+        if: inputs.run_probe
+        uses: actions/upload-artifact@v4
+        with:
+          name: playback-probe
+          path: src/kotlin-tv/core/build/install/core
+          retention-days: 3
+
       - name: Build, inject compat layer, sign and publish
         if: ${{ !inputs.run_probe }}
         env:
