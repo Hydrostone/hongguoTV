@@ -26,6 +26,10 @@ on:
         description: '跳过发布前播放冒烟（仅在确认接口故障、需要强制发布时使用）'
         type: boolean
         default: false
+      source_ref:
+        description: '探针使用的源码分支/tag（默认 vida）'
+        type: string
+        default: 'vida'
 
 permissions:
   contents: write
@@ -47,7 +51,7 @@ jobs:
       - name: Checkout VIDA source
         uses: actions/checkout@v4
         with:
-          ref: vida
+          ref: ${{ inputs.source_ref || 'vida' }}
           path: src
           fetch-depth: 0
 
