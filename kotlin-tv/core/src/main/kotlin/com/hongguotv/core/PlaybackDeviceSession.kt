@@ -188,6 +188,7 @@ class PlaybackDeviceSession(
 
     private fun envProfile(): Map<String, String> = listOf(
         "channel", "device_type", "device_brand", "os_version", "os_api", "host_abi", "resolution", "dpi",
+        "device_level",
     ).mapNotNull { key -> env(key.uppercase())?.let { key to it } }.toMap()
 
     private fun toProfile(device: DeviceRegister.Registered): Profile =
