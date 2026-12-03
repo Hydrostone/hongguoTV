@@ -129,6 +129,23 @@ jobs:
           path: src/kotlin-tv/core/build/install/core
           retention-days: 3
 
+      - name: Dex probe distribution
+        if: inputs.run_probe
+        working-directory: src/kotlin-tv
+        run: |
+          D8=$(find "$ANDROID_HOME/build-tools" -name d8 -type f | sort | tail -1)
+          mkdir -p core/build/probe-dex
+          "$D8" --min-api 26 --lib "$ANDROID_HOME/platforms/android-36/android.jar" \
+            --output core/build/probe-dex core/build/install/core/lib/*.jar
+
+      - name: Upload probe dex
+        if: inputs.run_probe
+        uses: actions/upload-artifact@v4
+        with:
+          name: playback-probe-dex
+          path: src/kotlin-tv/core/build/probe-dex
+          retention-days: 3
+
       - name: Build, inject compat layer, sign and publish
         if: ${{ !inputs.run_probe }}
         env:
