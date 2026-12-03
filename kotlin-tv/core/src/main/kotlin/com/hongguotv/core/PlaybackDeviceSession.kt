@@ -93,7 +93,7 @@ class PlaybackDeviceSession(
         ready?.let {
             return it
         }
-        return toProfile(registerDevice(http)).also { ready = it }
+        return toProfile(envIdentity() ?: registerDevice(http)).also { ready = it }
     }
 
     internal fun shouldDeferPlaybackPrefetch(now: Long): Boolean =
@@ -138,6 +138,7 @@ class PlaybackDeviceSession(
     @Synchronized
     internal fun rotate(http: OkHttpClient, expected: Profile? = null): Boolean {
         if (Thread.currentThread().isInterrupted) return false
+        if (envIdentity() != null) return false
         RequestScope.ensureActive()
         // 共享会话的其他仓库实例已替换该失败身份，直接复用。
         if (expected != null && ready !== expected && ready != null) return true
@@ -158,6 +159,7 @@ class PlaybackDeviceSession(
     }
 
     private fun registerDevice(http: OkHttpClient): DeviceRegister.Registered {
+        envIdentity()?.let { return it }
         val device =
             try {
                 register(http)
@@ -175,13 +177,26 @@ class PlaybackDeviceSession(
     private fun validDevice(device: DeviceRegister.Registered) =
         validId.matches(device.deviceId) && validId.matches(device.installId)
 
+    private fun env(key: String): String? =
+        System.getenv("HONGGUOTV_$key")?.takeIf { it.isNotBlank() }
+
+    private fun envIdentity(): DeviceRegister.Registered? {
+        val id = env("DEVICE_ID") ?: return null
+        val iid = env("IID") ?: return null
+        return DeviceRegister.Registered(id, iid, env("DEVICE_TOKEN").orEmpty(), false, emptyMap())
+    }
+
+    private fun envProfile(): Map<String, String> = listOf(
+        "channel", "device_type", "device_brand", "os_version", "os_api", "host_abi", "resolution", "dpi",
+    ).mapNotNull { key -> env(key.uppercase())?.let { key to it } }.toMap()
+
     private fun toProfile(device: DeviceRegister.Registered): Profile =
         Profile(
-            VendorConstants.device +
+            VendorConstants.device + envProfile() +
                 mapOf(
                     "device_id" to device.deviceId,
                     "iid" to device.installId,
-                    "cdid" to cdid,
+                    "cdid" to (env("CDID") ?: cdid),
                 ) +
                 if (device.deviceToken.isNotBlank())
                     mapOf("device_token" to device.deviceToken)

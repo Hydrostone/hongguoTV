@@ -263,7 +263,7 @@ constructor(
         val request =
             Request.Builder()
                 .url(url)
-                .header("User-Agent", VendorConstants.VIDEO_UA)
+                .header("User-Agent", System.getenv("HONGGUOTV_UA") ?: VendorConstants.VIDEO_UA)
                 .header("Accept-Language", "zh-CN,zh;q=0.9")
         if (signed == null && request.build().url.host == "hongguoduanju.com") {
             request.header("Referer", "$site/")
@@ -314,7 +314,7 @@ constructor(
         val payload = """{"biz_param":{"need_all_video_definition":true,"video_platform":3},"content_type":1,"video_id":"$id"}""".toByteArray()
         val request = Request.Builder()
             .url("https://${PlaybackRoutePreference.host() ?: PlayRetryPlan.host(0)}/novel/player/video_model/v1/?$query")
-            .header("User-Agent", VendorConstants.VIDEO_UA.replace("/71332", "/74532"))
+            .header("User-Agent", System.getenv("HONGGUOTV_UA") ?: VendorConstants.VIDEO_UA.replace("/71332", "/74532"))
             .header("Accept", "application/json").header("Sdk-Version", "2").header("X-XS-From-Web", "0")
             .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
         PlayerSignature().headers(query, payload, identity.values.getValue("device_id"), now)
