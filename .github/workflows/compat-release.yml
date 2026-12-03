@@ -22,6 +22,10 @@ on:
         description: '探针参数，例如 --ladder <episodeId> 或 --issue38'
         type: string
         default: '--issue38'
+      skip_probe:
+        description: '跳过发布前播放冒烟（仅在确认接口故障、需要强制发布时使用）'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -114,6 +118,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           FORCE_RELEASE: ${{ inputs.force }}
           DEBUG_SMALI: ${{ inputs.debug_smali }}
+          SKIP_PLAYBACK_PROBE: ${{ inputs.skip_probe }}
         run: bash compat/release.sh
 
       - name: Upload decoded smali (debug)

@@ -55,6 +55,34 @@ if gh release view "$release_tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; t
   exit 0
 fi
 
+# 发布前播放冒烟：官方接口返回 200 空正文时，宁可暂不发布，也不要让设备自动更新到不可播放的版本。
+probe_playback() {
+  local ids="${PLAYBACK_PROBE_IDS:-7704857946630409240 7709114791150767128 7709197486451084312}"
+  local id output
+  for id in $ids; do
+    echo "probing episode $id"
+    output="$(./kotlin-tv/gradlew -p kotlin-tv :core:run \
+      --args="--ladder $id" --console=plain --no-daemon 2>&1)" || true
+    printf '%s\n' "$output" | grep -E '^ladder ' || true
+    if printf '%s\n' "$output" | grep -qE '^ladder .* q='; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+if [ "${SKIP_PLAYBACK_PROBE:-false}" != "true" ]; then
+  echo "::group::Playback smoke gate"
+  if probe_playback; then
+    echo "playback probe passed."
+    echo "::endgroup::"
+  else
+    echo "::endgroup::"
+    echo "::warning::Playback endpoints returned no model; skip publishing $release_tag until upstream fixes the protocol."
+    exit 0
+  fi
+fi
+
 echo "::group::Gradle build"
 ./kotlin-tv/gradlew -p kotlin-tv \
   :app:assembleRelease \
