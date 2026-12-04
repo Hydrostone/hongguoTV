@@ -250,6 +250,13 @@ def publish(tag, local=False):
         # Legacy React Native releases are a different package, not native updates.
         if not release['tag_name'].startswith('kotlin-v'):
             continue
+        # Compat rebuilds reuse a released version with a suffixed tag and carry their own
+        # versionCode, so they are checked separately instead of joining the stable sequence.
+        if not re.fullmatch(r'kotlin-v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)', release['tag_name']):
+            if any(a['name'] == 'update.json' for a in release['assets']):
+                old = json.loads(run('gh', 'release', 'download', release['tag_name'], '--repo', REPOSITORY, '--pattern', 'update.json', '--output', '-'))
+                require(data['versionCode'] > old['versionCode'], 'versionCode must increase beyond published compat updates')
+            continue
         previous = version_tuple(release['tag_name'])
         require(previous < version_tuple(tag), 'Refusing older/equal version release; latest cannot go backwards')
         if any(a['name'] == 'update.json' for a in release['assets']):
