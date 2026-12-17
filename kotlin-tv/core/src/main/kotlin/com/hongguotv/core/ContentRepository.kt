@@ -221,9 +221,15 @@ constructor(
         val passback: String,
         val offset: Int?,
         val updatedAt: Long,
+        val hasMore: Boolean,
+        val identity: PlaybackDeviceSession.Profile,
     )
 
     private val searchCursors = linkedMapOf<Triple<ContentType, String, Int>, SearchCursor>()
+    private val appSearchRoutes = linkedSetOf<Pair<ContentType?, String>>()
+    private var searchSigner: Pair<PlaybackDeviceSession.Profile, Signer>? = null
+    // Search uses the registered anonymous identity, never cookies from an account client.
+    private val searchHttp by lazy { http.newBuilder().cookieJar(CookieJar.NO_COOKIES).build() }
 
     private data class UpcomingPlaybackModel(val entry: JSONObject, val savedAt: Long)
 
@@ -581,16 +587,48 @@ constructor(
             .take(8)
     }
 
-    /** The public website now loads cross-category results through its JSON endpoint. */
+    /** Keep website pagination while available; HTTP 444 requires a registered App search session. */
     fun searchAll(keyword: String, page: Int = 1, type: ContentType? = null): CatalogPage {
         require(keyword.isNotBlank() && keyword.length <= 80 && page in 1..100)
-        val raw =
-            RequestScope.withDeadline(System.nanoTime() + TimeUnit.SECONDS.toNanos(45)) {
-                text(
-                    "$site/api/search/result?query=${Signer.encode(keyword)}&page=$page",
-                    retryDelaysMillis = listOf(700L, 1500L),
-                )
+        return RequestScope.withDeadline(System.nanoTime() + TimeUnit.SECONDS.toNanos(45)) {
+            RequestScope.ensureActive()
+            val route = type to keyword
+            if (synchronized(appSearchRoutes) { route in appSearchRoutes }) {
+                appSearchAll(keyword, page, type)
+            } else {
+                try {
+                    websiteSearch(keyword, page, type)
+                } catch (error: ContentHttpException) {
+                    if (error.statusCode != 444) throw error
+                    RequestScope.ensureActive()
+                    synchronized(appSearchRoutes) {
+                        appSearchRoutes.add(route)
+                        while (appSearchRoutes.size > 100) appSearchRoutes.remove(appSearchRoutes.first())
+                    }
+                    // A website page number cannot be translated into an App cursor mid-search.
+                    if (page > 1) throw SearchSessionExpiredException()
+                    appSearchAll(keyword, page, type)
+                }
             }
+        }
+    }
+
+    private fun appSearchAll(keyword: String, page: Int, type: ContentType?): CatalogPage {
+        val results = (type?.let { listOf(it) } ?: ContentType.entries).map {
+            RequestScope.ensureActive()
+            appSearch(keyword, page, it)
+        }
+        return CatalogPage(
+            SearchPayload.prioritize(results.flatMap { it.items }.distinctBy { it.id }, keyword),
+            results.any { it.hasMore },
+        )
+    }
+
+    private fun websiteSearch(keyword: String, page: Int, type: ContentType?): CatalogPage {
+        val raw = text(
+            "$site/api/search/result?query=${Signer.encode(keyword)}&page=$page",
+            retryDelaysMillis = listOf(700L, 1500L),
+        )
         val section =
             try {
                 JSONObject(raw)
@@ -617,99 +655,64 @@ constructor(
     }
 
     private fun appSearch(keyword: String, page: Int, type: ContentType): CatalogPage {
-        val values = VendorConstants.device.toMutableMap()
-        for (k in
-            listOf(
-                "version_code",
-                "manifest_version_code",
-                "update_version_code",
-                "pv_player",
-            )) values[k] = "72232"
+        RequestScope.ensureActive()
+        val identity = playbackSession.profile(searchHttp)
+        val values = identity.values.toMutableMap()
+        for (key in listOf("version_code", "manifest_version_code", "update_version_code", "pv_player"))
+            values[key] = "72232"
         values["version_name"] = "7.2.2.32"
-        values.putAll(
-            linkedMapOf(
-                "query" to keyword,
-                "count" to "20",
-                "offset" to ((page - 1) * 20).toString(),
-                "tab_type" to type.searchTab.toString(),
-                "bookshelf_search_plan" to "4",
-                "use_correct" to "true",
-                "user_is_login" to "0",
-            )
-        )
-        val cursor =
-            synchronized(searchCursors) {
-                val now = clock()
-                searchCursors.entries.removeAll {
-                    now - it.value.updatedAt > 300000 ||
-                        (page == 1 && it.key.first == type && it.key.second == keyword)
-                }
-                searchCursors[Triple(type, keyword, page - 1)]
+        // Playback binds its signer to a different version; keep search's process context separate.
+        val signer = synchronized(searchCursors) {
+            searchSigner?.takeIf { it.first === identity }?.second
+                ?: Signer(clock, values).also { searchSigner = identity to it }
+        }
+        val cursor = synchronized(searchCursors) {
+            val now = clock()
+            searchCursors.entries.removeAll {
+                now - it.value.updatedAt !in 0..300000 || it.value.identity !== identity ||
+                    (page == 1 && it.key.first == type && it.key.second == keyword)
             }
-        if (type == ContentType.COMIC && page > 1 && cursor == null)
-            throw SearchSessionExpiredException()
+            searchCursors[Triple(type, keyword, page - 1)]
+        }
+        if (page > 1 && cursor == null) throw SearchSessionExpiredException()
+        if (cursor != null && !cursor.hasMore) {
+            rememberSearchCursor(type, keyword, page, cursor.copy(updatedAt = clock()))
+            return CatalogPage(emptyList(), false)
+        }
+        values.putAll(linkedMapOf(
+            "query" to keyword,
+            "count" to "20",
+            "offset" to (cursor?.offset ?: ((page - 1) * 20)).toString(),
+            "tab_type" to type.searchTab.toString(),
+            "bookshelf_search_plan" to "4",
+            "use_correct" to "true",
+            "user_is_login" to "0",
+        ))
         cursor?.let {
             if (it.searchId.isNotBlank()) values["search_id"] = it.searchId
             if (it.passback.isNotBlank()) values["passback"] = it.passback
-            it.offset
-                ?.takeIf { offset -> offset >= 0 }
-                ?.let { offset -> values["offset"] = offset.toString() }
         }
-        val signed =
-            signer.sign(
-                "https://api5-normal-sinfonlinea.fqnovel.com/reading/bookapi/search/tab/v",
-                values,
-            )
-        val data = JSONObject(text(signed.url, signed))
-        if (data.optInt("code", -1) != 0) throw IOException("搜索接口暂不可用")
-        val tabs =
-            data.optJSONArray("search_tabs")
-                ?: data.optJSONObject("data")?.optJSONArray("search_tabs")
-                ?: throw IOException("搜索格式异常")
-        val tab =
-            tabs.objects().firstOrNull { it.optInt("tab_type") == type.searchTab }
-                ?: throw IOException("${type.label}搜索暂不可用")
-        val list = mutableListOf<Series>()
-        for (cell in (tab.optJSONArray("data") ?: JSONArray()).objects()) {
-            val cells = mutableListOf(cell)
-            runCatching { JSONObject(cell.str("lynx_data")).optJSONArray("cell_data")?.objects() }
-                .getOrNull()
-                ?.let { cells.addAll(it) }
-            for (row in cells) {
-                val video = row.optJSONArray("video_data")?.objects()?.firstOrNull() ?: continue
-                val id =
-                    video.str("series_id").ifEmpty {
-                        row.str("book_id").ifEmpty { row.str("search_result_id") }
-                    }
-                val title =
-                    row.optJSONObject("search_high_light")
-                        ?.optJSONObject("title")
-                        ?.str("text")
-                        .orEmpty()
-                        .ifEmpty { video.str("title").ifEmpty { row.str("cell_name") } }
-                val count = video.optInt("episode_cnt")
-                list +=
-                    Series(
-                        id,
-                        title,
-                        cleanUrl(video.str("cover").ifEmpty { video.str("cover_url") }),
-                        video.str("video_desc"),
-                        if (count > 0) "全 $count 集" else video.str("rec_text"),
-                        video.str("sub_title"),
-                    )
-            }
+        val signed = signer.sign(
+            "https://api5-normal-sinfonlinea.fqnovel.com/reading/bookapi/search/tab/v",
+            values,
+            identity = values,
+        )
+        val request = signedRequest(signed.url, signed).apply {
+            if (identity.cookie.isNotBlank()) header("Cookie", identity.cookie)
         }
+        val result = SearchPayload.parse(fetchOnce(request, searchHttp, refreshTicket = false), type, keyword)
+        rememberSearchCursor(type, keyword, page, SearchCursor(
+            result.searchId, result.passback, result.nextOffset, clock(), result.hasMore, identity,
+        ))
+        return CatalogPage(result.items, result.hasMore && page < 100)
+    }
+
+    private fun rememberSearchCursor(type: ContentType, keyword: String, page: Int, cursor: SearchCursor) {
         synchronized(searchCursors) {
-            searchCursors[Triple(type, keyword, page)] =
-                SearchCursor(
-                    tab.str("search_id"),
-                    tab.str("passback"),
-                    tab.str("next_offset").toIntOrNull(),
-                    clock(),
-                )
+            RequestScope.ensureActive()
+            searchCursors[Triple(type, keyword, page)] = cursor
             while (searchCursors.size > 100) searchCursors.remove(searchCursors.keys.first())
         }
-        return CatalogPage(valid(list), tab.optBoolean("has_more", false) && page < 100)
     }
 
     private val producerCredits = linkedMapOf<String, ProducerCredit>()
@@ -831,16 +834,53 @@ constructor(
 
     private fun fetchDetail(id: String): Detail {
         require(id.matches(Regex("[0-9]{1,30}")))
+        // 2026-12-17：网页详情页开始返回 JS 反爬挑战（正文无 _ROUTER_DATA），首页与榜单仍正常。
+        // 网页可用时保留其完整元数据；不可用时改用官方 App 的 multi-detail 资料接口。
         val o =
-            router("$site/detail?series_id=$id")
-                .optJSONObject("detail_page")
-                ?.optJSONObject("seriesDetail") ?: throw IOException("剧集详情暂不可用")
+            try {
+                router("$site/detail?series_id=$id")
+                    .optJSONObject("detail_page")
+                    ?.optJSONObject("seriesDetail")
+            } catch (problem: IOException) {
+                if (Thread.currentThread().isInterrupted) throw problem
+                null
+            }
+        val series = if (o != null) card(o).copy(id = id) else appSeries(id)
         // Since 2026-11-27 the website can expose only three obfuscated preview IDs.
         // Keep its metadata, but obtain the complete ordered directory from the App API.
-        val episodes = EpisodeDirectory.fromWeb(o)
-            ?: directoryEpisodes(id, EpisodeDirectory.expectedCount(o))
+        val webEpisodes = o?.let(EpisodeDirectory::fromWeb)
+        val expected = o?.let(EpisodeDirectory::expectedCount) ?: EpisodeSummary.total(series.badge)
+        val episodes = webEpisodes ?: directoryEpisodes(id, expected)
         RequestScope.ensureActive()
-        return Detail(card(o).copy(id = id), episodes)
+        return Detail(series, episodes)
+    }
+
+    /** 网页详情不可用时的资料兜底：官方 App multi-detail 提供标题、封面、简介与集数。 */
+    private fun appSeries(id: String): Series {
+        val signed =
+            signer.sign(
+                "https://api5-normal-sinfonlinec.fqnovel.com/reading/bookapi/multi-detail/v1/",
+                VendorConstants.device + mapOf("book_id" to id, "book_type" to "2"),
+            )
+        val row =
+            try {
+                JSONObject(text(signed.url, signed)).optJSONArray("data")?.optJSONObject(0)
+            } catch (problem: IOException) {
+                if (Thread.currentThread().isInterrupted) throw problem
+                null
+            } ?: throw IOException("剧集详情暂不可用")
+        val title = row.str("book_name")
+        if (title.isBlank()) throw IOException("剧集详情暂不可用")
+        // chapter_number 与分集接口条数一致；serial_count 可能包含未上线的集，不能作为完整性基准。
+        val count = row.optInt("chapter_number", 0).takeIf { it > 0 } ?: row.optInt("serial_count", 0)
+        return Series(
+            id,
+            title,
+            cleanUrl(row.str("thumb_url")),
+            row.str("abstract"),
+            if (count > 0) "全 $count 集" else "",
+            row.str("tags"),
+        )
     }
 
     private fun directoryEpisodes(id: String, expectedCount: Int): List<String> =

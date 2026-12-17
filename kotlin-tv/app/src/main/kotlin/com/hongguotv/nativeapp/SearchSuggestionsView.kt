@@ -102,7 +102,7 @@ internal class SearchSuggestionsView(
                 TextView(context).apply {
                     id = View.generateViewId()
                     text = value
-                    textSize = if (grid) 18f else 13f
+                    textSize = if (grid) 14f else 13f
                     maxLines = if (vertical || grid) 2 else 1
                     ellipsize = android.text.TextUtils.TruncateAt.END
                     if (!grid) maxWidth = dp(300)
@@ -111,8 +111,8 @@ internal class SearchSuggestionsView(
                     isFocusable = true
                     isClickable = true
                     setTextColor(TvStyle.text)
-                    setPadding(dp(12), dp(8), dp(12), dp(8))
-                    minHeight = if (grid) maxOf(dp(76), (paint.fontSpacing * 2).toInt() + paddingTop + paddingBottom + dp(4)) else dp(36)
+                    setPadding(dp(8), dp(6), dp(8), dp(6))
+                    minHeight = if (grid) maxOf(dp(54), (paint.fontSpacing * 2).toInt() + paddingTop + paddingBottom + dp(4)) else dp(36)
                     background = if (grid) TvStyle.shape(context, TvStyle.surface, TvStyle.outline) else TvStyle.card(context, false)
                     setOnFocusChangeListener { _, focus ->
                         background = if (grid) TvStyle.shape(context, if (focus) TvStyle.text else TvStyle.surface, if (focus) TvStyle.text else TvStyle.outline) else TvStyle.card(context, focus)

@@ -163,7 +163,7 @@ internal class TvSearchPanel(
             }
         editor.addView(
             leftScroll,
-            LayoutParams(dp(if (compact) 206 else 248), -1).apply { rightMargin = dp(36) },
+            LayoutParams(dp(if (compact) 158 else 248), -1).apply { rightMargin = dp(if (compact) 12 else 36) },
         )
         left.addView(label("搜索", 30f).apply { setTextColor(TvStyle.text); typeface = android.graphics.Typeface.DEFAULT_BOLD })
 
@@ -224,7 +224,7 @@ internal class TvSearchPanel(
         left.addView(label("→ 选词   ·   确认输入", 15f))
         val resultColumn = LinearLayout(context).apply {
             orientation = VERTICAL
-            setPadding(dp(20), dp(8), dp(20), dp(16))
+            setPadding(dp(8), dp(8), dp(8), dp(12))
             background = TvStyle.shape(context, TvStyle.background, radius = 16)
         }
         editor.addView(resultColumn, LayoutParams(0, -1, 1f))
@@ -233,7 +233,7 @@ internal class TvSearchPanel(
             isHorizontalScrollBarEnabled = false
             addView(words)
         }, LayoutParams(-1, -1))
-        val suggestionLabel = label("猜你想搜", 22f).apply { visibility = GONE }
+        val suggestionLabel = label("猜你想搜", 15f).apply { visibility = GONE }
         words.addView(suggestionLabel)
         suggestions =
             SearchSuggestionsView(
@@ -248,7 +248,7 @@ internal class TvSearchPanel(
                 grid = true,
             )
         words.addView(suggestions, LayoutParams(-1, -2))
-        if (history.isNotEmpty()) words.addView(label("最近搜索", 22f))
+        if (history.isNotEmpty()) words.addView(label("最近搜索", 15f))
         val historyLine = LinearLayout(context).apply { orientation = VERTICAL }
         val historyTitle = words.getChildAt(words.childCount - 1)
         val emptyHistory = label("输入剧名或拼音首字母，联想词会显示在这里", 16f).apply {
@@ -260,11 +260,12 @@ internal class TvSearchPanel(
             val recent =
                 action(value) { submit(value) }
                     .apply {
+                        textSize = 14f
                         maxLines = 2
                         ellipsize = android.text.TextUtils.TruncateAt.END
                         gravity = Gravity.CENTER_VERTICAL
-                        setPadding(dp(10), dp(8), dp(10), dp(8))
-                        minHeight = maxOf(dp(76), (paint.fontSpacing * 2).toInt() + paddingTop + paddingBottom + dp(4))
+                        setPadding(dp(8), dp(6), dp(8), dp(6))
+                        minHeight = maxOf(dp(54), (paint.fontSpacing * 2).toInt() + paddingTop + paddingBottom + dp(4))
                     }
             recents += recent
             if (index % 2 == 0) historyLine.addView(LinearLayout(context).apply { isBaselineAligned = false }, LayoutParams(-1, -2))
