@@ -13,7 +13,7 @@ internal enum class VideoDecoderMode(val label: String) {
 internal data class ViewingPreferences(
     val startupPage: Int = 0,
     val homeAutoplay: Boolean = true,
-    val clockMode: Int = 1,
+    val clockMode: Int = 2,
     val seasonAutoplay: Boolean = false,
     val videoDecoderMode: VideoDecoderMode = VideoDecoderMode.AUTOMATIC,
     val autoQualityDowngrade: Boolean = true,
@@ -34,7 +34,7 @@ internal data class ViewingPreferences(
                 ?: PlaybackRouteTag.AUTO
             return ViewingPreferences(
                 number("startupTab", 0..8, if (values["startupPage"] == 1) 4 else 0),
-                values["homeAutoplay"] as? Boolean ?: true, number("clockMode", 0..2, 1),
+                values["homeAutoplay"] as? Boolean ?: true, number("clockMode", 0..2, 2),
                 values["seasonAutoplay"] as? Boolean ?: false,
                 decoderMode ?: oldDecoderMode,
                 values["autoQualityDowngrade"] as? Boolean ?: true,

@@ -16,6 +16,7 @@ PACKAGE = 'com.hongguotv.nativeapp'
 CERTIFICATE = '37fee9ab35ef285f0f1aa8a34d765cc6c5bb101499c9d5eaf1e3a62219af15fb'
 ROOT = Path(__file__).resolve().parents[1]
 NOTES = (
+    '- 播放时钟默认改为「始终显示」：播放页右上角常驻时间（随画面旋转自动换边），重装/重建数据后也不会丢失。\n'
     '- 修复网页详情页启用 JS 反爬后剧集无法打开的问题：详情资料改由官方 App multi-detail 接口补齐，分集仍取官方目录接口。\n'
     '- 自动更新：远端发布版本落后于本机时明确记录诊断，不再静默显示「已最新」；镜像新增 gh-proxy.org，并在开机检查后每 6 小时复查。\n'
     '- 修复新匿名会话播放接口返回空内容、剧集无法播放的问题：更新现行播放签名的设备标志和协议字段。\n'
