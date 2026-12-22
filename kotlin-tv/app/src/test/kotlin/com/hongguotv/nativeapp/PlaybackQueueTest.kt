@@ -251,6 +251,9 @@ class PlaybackQueueTest {
             set(activity, "playbackText", TextView(activity))
             set(activity, "progressBar", android.widget.ProgressBar(activity))
             set(activity, "playbackClock", clock)
+            // 默认值是「始终显示」(2)，这里显式切回「操作时显示」(1) 验证 HUD 联动
+            library.clockMode = 1
+            invoke(activity, "updateClock")
             val before = fake.player.playWhenReady
             activity.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_MENU))
             assertEquals(android.view.View.VISIBLE, hud.visibility)
